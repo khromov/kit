@@ -2719,4 +2719,30 @@ test.describe('routing', () => {
 		await expect(page.locator('h1')).toHaveText('Great success!');
 		await expect(page).toHaveURL((url) => url.pathname === '/routing');
 	});
+
+	test('resolves params when a prerendered page is served from its index.html file', async ({
+		page
+	}) => {
+		// prerendered pages with `trailingSlash: 'always'` are written to `index.html` files,
+		// which static hosts will also serve at `/path/index.html`
+		if (process.env.DEV) return;
+
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
+		await page.goto('/routing/prerendered/trailing-slash/always-with-param/hello/index.html');
+
+		await expect(page.locator('#slug')).toHaveText('hello');
+		await expect(page.locator('#upper')).toHaveText('HELLO');
+		await expect(page.locator('#param')).toHaveText('hello');
+		expect(errors).toEqual([]);
+
+		// with client-side route resolution, the URL is also resolved to its canonical form
+		if (process.env.ROUTER_RESOLUTION !== 'server') {
+			await expect(page.locator('#pathname')).toHaveText(
+				'/routing/prerendered/trailing-slash/always-with-param/hello/'
+			);
+		}
+	});
 });

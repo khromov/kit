@@ -3513,7 +3513,7 @@ async function _hydrate(
 ) {
 	hydrated = true;
 
-	const url = new URL(location.href);
+	let url = new URL(location.href);
 
 	/** @type {import('types').CSRRoute | undefined} */
 	let parsed_route;
@@ -3522,7 +3522,27 @@ async function _hydrate(
 		if (!__SVELTEKIT_EMBEDDED__) {
 			// See https://github.com/sveltejs/kit/pull/4935#issuecomment-1328093358 for one motivation
 			// of determining the params on the client side.
-			({ params = {}, route = { id: null } } = (await get_navigation_intent(url, false)) || {});
+			let intent = await get_navigation_intent(url, false);
+
+			// prerendered pages with `trailingSlash: 'always'` are written to `index.html` files,
+			// which static hosts will also serve at `/path/index.html`. That URL matches no route
+			// (or the wrong one, e.g. a rest parameter route), so if the resolved route isn't the
+			// one that was rendered on the server, resolve the canonical `/path/` URL instead
+			const leaf = app.nodes[node_ids[node_ids.length - 1]];
+
+			if (intent?.route.leaf[1] !== leaf && url.pathname.endsWith('/index.html')) {
+				const canonical_url = new URL(url);
+				canonical_url.pathname = url.pathname.slice(0, -'index.html'.length);
+
+				const canonical_intent = await get_navigation_intent(canonical_url, false);
+
+				if (canonical_intent?.route.leaf[1] === leaf) {
+					intent = canonical_intent;
+					url = canonical_url;
+				}
+			}
+
+			({ params = {}, route = { id: null } } = intent || {});
 		}
 
 		parsed_route = routes.find(({ id }) => id === route.id);
