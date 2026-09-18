@@ -14,5 +14,9 @@ export const params = defineParams({
 		if (isNaN(value)) return;
 		return value;
 	},
-	bigint: (param) => BigInt(param)
+	bigint: (param) => BigInt(param),
+	// reserved words must be usable as matcher names (#14792)
+	function: (param) => (param === 'fn' ? param : undefined),
+	class: (param) => (param === 'cls' ? param : undefined),
+	default: (param) => (param === 'def' ? param : undefined)
 });

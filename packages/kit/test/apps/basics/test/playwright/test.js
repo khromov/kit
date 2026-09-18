@@ -1092,6 +1092,19 @@ test.describe('Matchers', () => {
 		await clicknav('[href="/routing/matched/everything-else"]');
 		expect(await page.textContent('h1')).toBe('fallback: everything-else');
 	});
+
+	test('Matchers can be named after reserved words', async ({ page, clicknav }) => {
+		await page.goto('/routing/matched');
+
+		await clicknav('[href="/routing/matched/reserved/fn"]');
+		expect(await page.textContent('h1')).toBe('function: fn');
+
+		await clicknav('[href="/routing/matched/reserved/cls"]');
+		expect(await page.textContent('h1')).toBe('class: cls');
+
+		await clicknav('[href="/routing/matched/reserved/def"]');
+		expect(await page.textContent('h1')).toBe('default: def');
+	});
 });
 
 test.describe('Actions', () => {
