@@ -28,6 +28,16 @@ export class Query {
 	#raw = $state.raw();
 	/** @type {Promise<void> | null} */
 	#promise = $state.raw(null);
+	/**
+	 * The request that `#promise` was most recently initialised with. `#promise` is
+	 * reactive so that awaiting consumers rerun when it is replaced, but a write to it
+	 * from inside a fork (e.g. while preloading a page whose component awaits this query)
+	 * is only visible inside that fork until it is committed. The request itself has
+	 * already been sent by then, so anyone reading `#promise` outside the fork must
+	 * reuse it rather than issue a second one
+	 * @type {Promise<void> | null}
+	 */
+	#request = null;
 	/** @type {Array<(old: T) => T>} */
 	#overrides = $state([]);
 
@@ -88,7 +98,7 @@ export class Query {
 	}
 
 	#get_promise() {
-		void untrack(() => (this.#promise ??= this.#run()));
+		void untrack(() => (this.#promise ??= this.#request ?? this.#run()));
 		return /** @type {Promise<T>} */ (this.#promise);
 	}
 
@@ -117,6 +127,7 @@ export class Query {
 		// so make sure the stored promise can never become an unhandled rejection
 		promise.catch(noop);
 
+		this.#request = promise;
 		this.#latest.push(resolve);
 
 		Promise.resolve(this.#fn())
@@ -300,6 +311,7 @@ export class Query {
 	 */
 	reset() {
 		this.#promise = null;
+		this.#request = null;
 		delete query_responses[this.#key];
 	}
 

@@ -1374,4 +1374,33 @@ test.describe('fork', () => {
 		await expect(page).toHaveURL('/fork?key=value');
 		await expect(page.locator('a[href="/fork/1"]')).toBeVisible();
 	});
+
+	test('preloading a page that awaits a query requests it once and reuses it on navigation', async ({
+		page,
+		clicknav
+	}) => {
+		await page.goto('/fork/preload-query');
+
+		/** @type {string[]} */
+		const requests = [];
+		page.on('request', (request) => {
+			if (request.url().includes('/_app/remote/')) {
+				requests.push(new URL(request.url()).pathname);
+			}
+		});
+
+		// the request is issued while the preloaded page's `{await preloaded()}` runs in the fork
+		const preloading = page.waitForRequest((request) => request.url().includes('/_app/remote/'));
+		await page.locator('a[href="/fork/preload-query/target"]').hover();
+		await preloading;
+		await page.waitForLoadState('networkidle');
+		expect(requests).toHaveLength(1);
+
+		await clicknav('a[href="/fork/preload-query/target"]', {
+			waitForURL: '/fork/preload-query/target'
+		});
+		await expect(page.locator('#value')).toHaveText('preloaded value');
+		await page.waitForLoadState('networkidle');
+		expect(requests).toHaveLength(1);
+	});
 });
