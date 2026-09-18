@@ -12,7 +12,7 @@ import {
 	refreshAll
 } from '../client.js';
 import { page } from '#app/state/client';
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { categorize_updates, fail_unhandled_refreshes, remote_request } from './shared.svelte.js';
 import { createAttachmentKey } from 'svelte/attachments';
 import {
@@ -630,7 +630,9 @@ export function form(id) {
 					}
 
 					submitted = true;
-					pending_count++;
+					// `pending_count++` reads the state before writing it, so untrack the read to avoid an
+					// infinite loop when `submit()` is called inside an effect
+					untrack(() => pending_count++);
 
 					const submission = submit(form_data, true);
 

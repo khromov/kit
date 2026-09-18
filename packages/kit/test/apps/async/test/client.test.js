@@ -70,6 +70,44 @@ test.describe('remote functions', () => {
 		// fourteen when memoized, tens of thousands (and climbing with graph depth) when not
 		expect(await page.evaluate(() => window.__recomputations)).toBeLessThan(1000);
 	});
+
+	// https://github.com/sveltejs/kit/issues/14605
+	test('calling a command inside an effect runs it exactly once', async ({ page }) => {
+		/** @type {string[]} */
+		const errors = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.goto('/remote/command-in-effect/abc');
+		await expect(page.locator('#result')).toHaveText('abc seen');
+		await expect(page.locator('#pending')).toHaveText('0');
+		await page.waitForTimeout(200); // give a re-running effect time to fire again
+
+		expect(errors).toEqual([]);
+		expect(await page.evaluate(() => window.__effect_runs)).toBe(1);
+		expect(request_count).toBe(1);
+	});
+
+	// https://github.com/sveltejs/kit/issues/14605
+	test('calling form.submit() inside an effect runs it exactly once', async ({ page }) => {
+		/** @type {string[]} */
+		const errors = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.goto('/remote/form/submit-in-effect');
+		await expect(page.locator('#result')).toHaveText('abc seen');
+		await expect(page.locator('#pending')).toHaveText('0');
+		await page.waitForTimeout(200); // give a re-running effect time to fire again
+
+		expect(errors).toEqual([]);
+		expect(await page.evaluate(() => window.__effect_runs)).toBe(1);
+		expect(request_count).toBe(1);
+	});
 });
 
 // have to run in serial because commands mutate in-memory data on the server (should fix this at some point)
