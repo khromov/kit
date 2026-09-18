@@ -777,6 +777,30 @@ test.describe.serial('Errors', () => {
 		expect(await page.innerHTML('h1')).toBe('555');
 	});
 
+	test('client-side error from layout load() during hydration', async ({ page }) => {
+		await page.goto('/errors/layout-load-error-client/inner');
+
+		expect(await page.textContent('footer')).toBe('Custom layout');
+		expect(await page.textContent('#message')).toBe(
+			'This is your custom error page saying: "Layout load failed in the browser"'
+		);
+		expect(await page.innerHTML('h1')).toBe('400');
+	});
+
+	test('client-side error from layout load() renders the nearest error boundary', async ({
+		page,
+		clicknav
+	}) => {
+		await page.goto('/errors/layout-load-error-client');
+		await clicknav('a[href="/errors/layout-load-error-client/inner"]');
+
+		expect(await page.textContent('footer')).toBe('Custom layout');
+		expect(await page.textContent('#nested-message')).toBe(
+			'Nested error boundary: Layout load failed in the browser'
+		);
+		expect(await page.innerHTML('h1')).toBe('400');
+	});
+
 	test('client-side 4xx status without error from load()', async ({ page }) => {
 		await page.goto('/errors/load-status-without-error-client');
 

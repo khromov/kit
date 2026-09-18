@@ -1649,7 +1649,8 @@ async function load_route_error({ i, branch, errors, error, status, url, params,
  *   url: URL;
  *   route: { id: string | null }
  * }} opts
- * @returns {Promise<import('./types.js').NavigationFinished | undefined>} returns `undefined` in case of a redirect
+ * @returns {Promise<import('./types.js').NavigationFinished | undefined>} returns `undefined` if the
+ * root layout `load` redirected, or if it threw and the static `error.html` page was rendered instead
  */
 async function load_root_error_page({ error, url, route }) {
 	/** @type {Record<string, string>} */
@@ -1724,7 +1725,9 @@ async function load_root_error_page({ error, url, route }) {
 			return;
 		}
 
-		// otherwise, render the static error page
+		// otherwise, render the static error page, as the server would. The error has been
+		// handled at this point, so we don't rethrow it — that would surface as an unhandled
+		// rejection (e.g. of `start()` during hydration) with nothing left to catch it
 		const error_template = await app.get_error_template();
 		const handled = await handle_error(error, { url, params, route });
 		const message = String(handled?.message ?? '')
@@ -1735,8 +1738,6 @@ async function load_root_error_page({ error, url, route }) {
 		const parsed = new DOMParser().parseFromString(html, 'text/html');
 		document.documentElement.replaceChild(document.adoptNode(parsed.head), document.head);
 		document.documentElement.replaceChild(document.adoptNode(parsed.body), document.body);
-
-		throw error;
 	}
 }
 
@@ -1990,7 +1991,9 @@ async function navigate({
 
 	let navigation_result = intent && (await load_route({ ...intent, action_result }));
 
-	if (!navigation_result) {
+	// a matched route that resolves to `undefined` has already been dealt with
+	// (a redirect was followed, or the static error page was rendered)
+	if (!intent) {
 		const external = is_external_url(url, base, app.hash);
 		// Special case for hash mode during DEV: If someone accidentally forgets to use a hash for the link,
 		// they would end up here in an endless loop. Fall back to error page in that case
@@ -3607,8 +3610,9 @@ async function _hydrate(
 		should_hydrate = false;
 	}
 
-	// Exit early when we encounter a redirect while loading the root error page.
-	// In this case, `initialize` will be called later on
+	// Exit early when we encounter a redirect while loading the root error page
+	// (`initialize` will be called later on), or when the root layout `load`
+	// threw and the static error page has replaced the document
 	if (!result) return;
 
 	if (result.props.page) {

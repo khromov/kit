@@ -43,8 +43,16 @@ test('refetches route-dependent server data after an error page', async ({ page,
 });
 
 test('displays error.html when root layout load() throws in SPA mode', async ({ page }) => {
+	/** @type {Error[]} */
+	const errors = [];
+	page.on('pageerror', (error) => errors.push(error));
+
 	await page.goto('/root-layout-error', { wait_for_started: false });
 	await expect(page.locator('#error-status')).toHaveText('500');
 	await expect(page.locator('#error-message')).toHaveText('Root layout load failed');
 	expect(page.url()).toContain('/root-layout-error');
+
+	// the error was handled by rendering error.html; it must not also surface as an unhandled rejection
+	await page.waitForTimeout(100);
+	expect(errors).toEqual([]);
 });

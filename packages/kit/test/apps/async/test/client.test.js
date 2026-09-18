@@ -1365,6 +1365,43 @@ test.describe('client error boundaries', () => {
 	});
 });
 
+test.describe('root layout errors', () => {
+	test('renders error.html when the root layout load() throws during hydration', async ({
+		page
+	}) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
+		await page.goto('/root-layout-error', { wait_for_started: false });
+		await expect(page.locator('.status')).toHaveText('400');
+		await expect(page.locator('h1')).toHaveText('Root layout load failed in the browser');
+		expect(page.url()).toContain('/root-layout-error');
+
+		// the error was handled by rendering error.html; it must not also surface as an unhandled rejection
+		await page.waitForTimeout(100);
+		expect(errors).toEqual([]);
+	});
+
+	test('renders error.html when the root layout load() throws during client-side navigation', async ({
+		page,
+		clicknav
+	}) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
+		await page.goto('/root-layout-error-link');
+		await clicknav('a[href="/root-layout-error"]');
+		await expect(page.locator('.status')).toHaveText('400');
+		await expect(page.locator('h1')).toHaveText('Root layout load failed in the browser');
+		expect(page.url()).toContain('/root-layout-error');
+
+		await page.waitForTimeout(100);
+		expect(errors).toEqual([]);
+	});
+});
+
 test.describe('fork', () => {
 	test('preloading one route must not throw errors when navigating elsewhere', async ({ page }) => {
 		await page.goto('/fork');
