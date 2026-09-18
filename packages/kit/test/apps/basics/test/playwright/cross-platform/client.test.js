@@ -207,6 +207,43 @@ test.describe('Navigation lifecycle functions', () => {
 		expect(await page.innerHTML('pre')).toBe('1 true leave');
 	});
 
+	test('beforeunload listener is only registered while a beforeNavigate callback exists', async ({
+		page,
+		clicknav
+	}) => {
+		test.skip(!!process.env.DEV, 'the Vite dev client registers its own beforeunload listener');
+
+		// Firefox excludes pages with a `beforeunload` listener from the back/forward cache,
+		// so it should only exist while a `beforeNavigate` callback is registered
+		await page.addInitScript(`
+			window.beforeunload_listeners = new Set();
+			const { addEventListener, removeEventListener } = window;
+			window.addEventListener = function (type, listener, options) {
+				if (type === 'beforeunload') window.beforeunload_listeners.add(listener);
+				return addEventListener.call(window, type, listener, options);
+			};
+			window.removeEventListener = function (type, listener, options) {
+				if (type === 'beforeunload') window.beforeunload_listeners.delete(listener);
+				return removeEventListener.call(window, type, listener, options);
+			};
+		`);
+
+		const count = () =>
+			page.evaluate(
+				// @ts-expect-error
+				() => window.beforeunload_listeners.size
+			);
+
+		await page.goto('/navigation-lifecycle/before-navigate/unload-listener');
+		expect(await count()).toBe(0);
+
+		await clicknav('[href="/navigation-lifecycle/before-navigate/unload-listener/registered"]');
+		expect(await count()).toBe(1);
+
+		await clicknav('[href="/navigation-lifecycle/before-navigate/unload-listener"]');
+		expect(await count()).toBe(0);
+	});
+
 	test('beforeNavigate is not triggered on redirect', async ({ page, baseURL }) => {
 		await page.goto('/navigation-lifecycle/before-navigate/prevent-navigation');
 

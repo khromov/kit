@@ -2552,7 +2552,23 @@ export function afterNavigate(callback) {
  * @returns {void}
  */
 export function beforeNavigate(callback) {
-	add_navigation_callback(before_navigate_callbacks, callback);
+	onMount(() => {
+		// a `beforeunload` listener can make the page ineligible for the browser's
+		// back/forward cache, so we only add one while a `beforeNavigate` callback exists
+		if (before_navigate_callbacks.size === 0) {
+			addEventListener('beforeunload', handle_beforeunload);
+		}
+
+		before_navigate_callbacks.add(callback);
+
+		return () => {
+			before_navigate_callbacks.delete(callback);
+
+			if (before_navigate_callbacks.size === 0) {
+				removeEventListener('beforeunload', handle_beforeunload);
+			}
+		};
+	});
 }
 
 /**
@@ -3112,42 +3128,58 @@ export async function set_nearest_error_page(error) {
 	}
 }
 
+/**
+ * Runs `beforeNavigate` callbacks with `type: 'leave'` when the document is about to be unloaded.
+ * Only registered while a `beforeNavigate` callback exists (see `beforeNavigate`)
+ * @param {BeforeUnloadEvent} e
+ */
+function handle_beforeunload(e) {
+	let should_block = false;
+
+	if (!is_navigating) {
+		const nav = create_navigation(current, undefined, null, 'leave');
+
+		// If we're navigating, beforeNavigate was already called. If we end up in here during navigation,
+		// it's due to an external or full-page-reload link, for which we don't want to call the hook again.
+		/** @type {BeforeNavigate} */
+		const navigation = {
+			...nav.navigation,
+			cancel: () => {
+				should_block = true;
+				nav.reject(new Error('navigation cancelled'));
+			}
+		};
+
+		before_navigate_callbacks.forEach((fn) => fn(navigation));
+	}
+
+	if (should_block) {
+		e.preventDefault();
+		e.returnValue = '';
+	}
+}
+
 function _start_router() {
 	history.scrollRestoration = 'manual';
 
-	// Adopted from Nuxt.js
-	// Reset scrollRestoration to auto when leaving page, allowing page reload
-	// and back-navigation from other pages to use the browser to restore the
-	// scrolling position.
-	addEventListener('beforeunload', (e) => {
-		let should_block = false;
-
+	// `pagehide` (unlike `beforeunload`) doesn't affect back/forward cache eligibility
+	addEventListener('pagehide', () => {
 		persist_state();
 
-		if (!is_navigating) {
-			const nav = create_navigation(current, undefined, null, 'leave');
+		// Adopted from Nuxt.js
+		// Reset scrollRestoration to auto when leaving page, allowing page reload
+		// and back-navigation from other pages to use the browser to restore the
+		// scrolling position.
+		history.scrollRestoration = 'auto';
+	});
 
-			// If we're navigating, beforeNavigate was already called. If we end up in here during navigation,
-			// it's due to an external or full-page-reload link, for which we don't want to call the hook again.
-			/** @type {BeforeNavigate} */
-			const navigation = {
-				...nav.navigation,
-				cancel: () => {
-					should_block = true;
-					nav.reject(new Error('navigation cancelled'));
-				}
-			};
-
-			before_navigate_callbacks.forEach((fn) => fn(navigation));
-		}
-
-		if (should_block) {
-			e.preventDefault();
-			e.returnValue = '';
-		} else {
-			history.scrollRestoration = 'auto';
+	addEventListener('pageshow', (event) => {
+		// the page was restored from the back/forward cache — take back control of scroll restoration
+		if (event.persisted) {
+			history.scrollRestoration = 'manual';
 		}
 	});
+
 	addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'hidden') {
 			persist_state();
